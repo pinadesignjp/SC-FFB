@@ -24,6 +24,22 @@ from common import clamp, log
 from telemetry import S
 
 GEAR = {1: "retracted", 2: "deploying", 3: "deployed", 4: "retracting"}
+# TOUCHDOWN, ported from starcitizen-moza-ffb (bench-tuned on an AB6, checked against recorded landings at
+# 0.9 / 1.7 / 2.3 / 3.9 m/s sink on a Constellation). Strengths are fractions of --landing.
+# - curve < 1: front-loaded, so normal landings keep their punch and the top of the range is saved for slams
+# - the impact gets LONGER as well as stronger with sink rate: same peak, more weight
+# - slams (struts run out of travel) add a second hit after the rebound; hard landings add a shudder
+TD = {
+    "min_sink": 0.5,                  # m/s: below this, no thump (as before)
+    "soft_sink": 0.3, "hard_sink": 6.5, "curve": 0.6,
+    "soft": 0.3, "hard": 1.0,         # impact strength range (x --landing)
+    "ms": (45, 110),                  # impact length range
+    "rebound": 0.4, "rebound_delay": 0.11, "rebound_ms": 40,
+    "bottom_above": 5.0, "bottom": (0.7, 0.08, 80),          # (fraction of impact, delay after rebound s, ms)
+    "shudder_above": 2.0, "shudder_max_sink": 9.0,
+    "shudder": (0.25, 80, 350), "shudder_max": (0.5, 110, 1100),   # (strength x --landing, period ms, ms)
+    "cooldown": 0.6,                  # bounces closer together than this count as one touchdown
+}
 # roughness per warning: (strength at MINOR, strength at MAJOR, period range ms). Damaged thrusters run lumpy, a
 # damaged power plant surges slowly, heat is a fine fast shimmer. thr MAJOR = thrusters locked, not damage: 0.
 ROUGH = {"thr": (0.25, 0.0, (35, 90)), "pwr": (0.2, 0.4, (80, 140)), "cool": (0.15, 0.35, (18, 28))}
@@ -39,6 +55,7 @@ class Systems:
         self.felt = set()                                # warnings being felt (for the log)
         self.next_sputter, self.boost_was, self.coughs = 0.0, False, []
         self.qt, self.last_qdrv, self.qt_upd, self.qt_t = False, None, 0.0, 0.0
+        self.last_touch = -1e9
 
     def tick(self, now, live, ready):
         args, out = self.args, self.out
@@ -52,13 +69,13 @@ class Systems:
         self.vsi.append(S.vsi)
         self.ready_t = (self.ready_t or now) if ready else None
 
-        # touchdown: a thump forward and a small rebound, harder the faster you were sinking
+        # touchdown: a thump forward and a rebound, harder AND longer the faster you were sinking (see TD)
         if S.landed and not self.landed:
             sink = max(0.0, -min(self.vsi))
             log(f"touchdown: sinking {sink:.1f} m/s")
-            if sink > 0.5:
-                st = args.landing * clamp(0.35 + sink / 8)
-                out.queue += [(now, st, 90, "y", 1), (now + 0.12, st * 0.4, 70, "y", -1)]
+            if sink > TD["min_sink"] and now - self.last_touch >= TD["cooldown"]:
+                self._touchdown(now, sink)
+            self.last_touch = now
         self.landed = S.landed
 
         # landing gear: a motor whirr while it moves, a clunk when it locks
@@ -89,6 +106,29 @@ class Systems:
 
         self._rough(now, ready)
         self._quantum(now)
+
+    def _touchdown(self, now, sink):
+        """Impact, rebound, bottom-out on slams, shudder on hard landings. All timed through out.queue."""
+        t, out, st = TD, self.out, self.args.landing
+        f = clamp((sink - t["soft_sink"]) / (t["hard_sink"] - t["soft_sink"])) ** t["curve"]
+        impact = st * (t["soft"] + f * (t["hard"] - t["soft"]))
+        ms = int(t["ms"][0] + f * (t["ms"][1] - t["ms"][0]))
+        back = now + ms / 1000 + t["rebound_delay"]
+        hits = [(now, impact, ms, "y", 1), (back, impact * t["rebound"], t["rebound_ms"], "y", -1)]
+        kind = "normal"
+        if sink > t["bottom_above"]:
+            frac, delay, bms = t["bottom"]
+            hits.append((back + t["rebound_ms"] / 1000 + delay, impact * frac, bms, "y", 1))
+            kind = "slammed"
+        out.queue += hits
+        out.queue.sort(key=lambda e: e[0])     # run_queue pops from the front, so keep it in time order
+        # shudder: a short vibration that ends by itself; skipped while the gear whirr owns the mech effect
+        if sink > t["shudder_above"] and now >= self.mech_until:
+            g = clamp((sink - t["shudder_above"]) / (t["shudder_max_sink"] - t["shudder_above"]))
+            (m0, p0, d0), (m1, p1, d1) = t["shudder"], t["shudder_max"]
+            out.periodic("mech", st * (m0 + g * (m1 - m0)), int(p0 + g * (p1 - p0)), duration=int(d0 + g * (d1 - d0)))
+            kind = "hard" if kind == "normal" else kind
+        log(f"touchdown {kind}: impact {impact:.0%} for {ms} ms")
 
     def _rough(self, now, ready):
         """Damage / heat roughness, low-fuel sputter and the boost running dry, all on the one 'rough' effect."""

@@ -22,6 +22,19 @@ const { S } = require("./telemetry.cjs");
 const { random, fixed, pct, pyMax, pyMin } = require("./py.cjs");
 
 const GEAR = { 1: "retracted", 2: "deploying", 3: "deployed", 4: "retracting" };
+// TOUCHDOWN, ported from starcitizen-moza-ffb (bench-tuned on an AB6, checked against recorded landings at
+// 0.9 / 1.7 / 2.3 / 3.9 m/s sink on a Constellation). Strengths are fractions of --landing. See systems.py.
+const TD = {
+  min_sink: 0.5,                     // m/s: below this, no thump (as before)
+  soft_sink: 0.3, hard_sink: 6.5, curve: 0.6,
+  soft: 0.3, hard: 1.0,              // impact strength range (x --landing)
+  ms: [45, 110],                     // impact length range
+  rebound: 0.4, rebound_delay: 0.11, rebound_ms: 40,
+  bottom_above: 5.0, bottom: [0.7, 0.08, 80],               // [fraction of impact, delay after rebound s, ms]
+  shudder_above: 2.0, shudder_max_sink: 9.0,
+  shudder: [0.25, 80, 350], shudder_max: [0.5, 110, 1100],  // [strength x --landing, period ms, ms]
+  cooldown: 0.6,                     // bounces closer together than this count as one touchdown
+};
 // roughness per warning: [strength at MINOR, strength at MAJOR, period range ms]. Damaged thrusters run lumpy, a
 // damaged power plant surges slowly, heat is a fine fast shimmer. thr MAJOR = thrusters locked, not damage: 0.
 const ROUGH = [["thr", 0.25, 0.0, [35, 90]], ["pwr", 0.2, 0.4, [80, 140]], ["cool", 0.15, 0.35, [18, 28]]];
@@ -42,6 +55,7 @@ class Systems {
     this.felt = new Set();                       // warnings being felt (for the log)
     this.next_sputter = 0.0; this.boost_was = false; this.coughs = [];
     this.qt = false; this.last_qdrv = null; this.qt_upd = 0.0; this.qt_t = 0.0;
+    this.last_touch = -1e9;
   }
 
   tick(now, live, ready) {
@@ -58,14 +72,12 @@ class Systems {
     this.vsi.append(S.vsi);
     this.ready_t = ready ? this.ready_t || now : null;
 
-    // touchdown: a thump forward and a small rebound, harder the faster you were sinking
+    // touchdown: a thump forward and a rebound, harder AND longer the faster you were sinking (see TD)
     if (S.landed && !this.landed) {
       const sink = pyMax(0.0, -pyMin(...this.vsi));
       log(`touchdown: sinking ${fixed(sink, 1)} m/s`);
-      if (sink > 0.5) {
-        const st = args.landing * clamp(0.35 + sink / 8);
-        out.queue.push([now, st, 90, "y", 1], [now + 0.12, st * 0.4, 70, "y", -1]);
-      }
+      if (sink > TD.min_sink && now - this.last_touch >= TD.cooldown) this._touchdown(now, sink);
+      this.last_touch = now;
     }
     this.landed = S.landed;
 
@@ -100,6 +112,33 @@ class Systems {
 
     this._rough(now, ready);
     this._quantum(now);
+  }
+
+  /** Impact, rebound, bottom-out on slams, shudder on hard landings. All timed through out.queue. */
+  _touchdown(now, sink) {
+    const t = TD, out = this.out, st = this.args.landing;
+    const f = Math.pow(clamp((sink - t.soft_sink) / (t.hard_sink - t.soft_sink)), t.curve);
+    const impact = st * (t.soft + f * (t.hard - t.soft));
+    const ms = Math.trunc(t.ms[0] + f * (t.ms[1] - t.ms[0]));
+    const back = now + ms / 1000 + t.rebound_delay;
+    const hits = [[now, impact, ms, "y", 1], [back, impact * t.rebound, t.rebound_ms, "y", -1]];
+    let kind = "normal";
+    if (sink > t.bottom_above) {
+      const [frac, delay, bms] = t.bottom;
+      hits.push([back + t.rebound_ms / 1000 + delay, impact * frac, bms, "y", 1]);
+      kind = "slammed";
+    }
+    out.queue.push(...hits);
+    out.queue.sort((a, b) => a[0] - b[0]);       // run_queue pops from the front, so keep it in time order
+    // shudder: a short vibration that ends by itself; skipped while the gear whirr owns the mech effect
+    if (sink > t.shudder_above && now >= this.mech_until) {
+      const g = clamp((sink - t.shudder_above) / (t.shudder_max_sink - t.shudder_above));
+      const [m0, p0, d0] = t.shudder, [m1, p1, d1] = t.shudder_max;
+      out.periodic("mech", st * (m0 + g * (m1 - m0)), Math.trunc(p0 + g * (p1 - p0)),
+        { duration: Math.trunc(d0 + g * (d1 - d0)) });
+      if (kind === "normal") kind = "hard";
+    }
+    log(`touchdown ${kind}: impact ${pct(impact)} for ${ms} ms`);
   }
 
   /** Damage / heat roughness, low-fuel sputter and the boost running dry, all on the one 'rough' effect. */
