@@ -26,3 +26,7 @@ tests/replay-*.ndjson
 
 # Stream page built for the channel
 artifact/
+
+# Gear / VTOL travel times learned per ship (see systems.py ShipTimings)
+ship-timings.json
+ship-timings.json.tmp
