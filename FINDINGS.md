@@ -62,7 +62,8 @@ Every effect has a **direction angle** (degrees x 100): **0 = forward/back, 9000
 | `radar_altitude` | yes | |
 | `annunciators.qdrv` | yes | OFF / NOMINAL only: NOMINAL = drive armed (nav mode), not travelling |
 | `annunciators.prox`, `radr`, `shld`, `wpn` | yes | not used yet |
-| `ifcs_coupled` | never | Sub never went decoupled in the recording, so unknown |
+| `ifcs_coupled` | yes | follows the pilot's coupled / decoupled toggle, with the VTOL stowed and deployed (Constellation Mk V, 2026-12-13: `{active, enabled}` when coupled, empty when decoupled) |
+| `vtol` | yes | same states as `gear`. Constellation Mk V ~1.6 s each way, Prowler Utility ~1.5 s, Aurora Mk II ~1.9 s. VTOL effects only run once a ship's VTOL has actually moved |
 | `annunciators.cool`, `pwr` | never | cool was OFF the whole time, pwr NOMINAL |
 | `doors.open_state` / `lock_state` | never | UNSPECIFIED on C2, Starfarer and Galaxy. Doors and ramp are not in the LIVE feed |
 | `lights_enabled` | never | always false |
@@ -78,8 +79,13 @@ switch. Both exes carry the same flags, including a new `SERVER_GAME_TELEMETRY_E
 "Not Whitelisted"), and the player's telemetry component still initialises on load-in, but no server ever starts. The
 5.0 schema is unchanged between the two builds. 5.0 telemetry has to wait for CIG to switch it on.
 
-The bridge wires decoupled and the cool / pwr warnings anyway (systems.py). Each logs when it changes, so one
-flight that goes decoupled and overheats will show whether they are real. Doors are not wired: not in the feed.
+The bridge wires the cool / pwr warnings anyway (systems.py). Each logs when it changes, so one flight that overheats
+will show whether they are real. Decoupled is confirmed (see the table). Doors are not wired: not in the feed.
+
+**Landing gear travel times** (hub recordings, clean cycles only, median): Prowler Utility 1.67 s, Constellation Mk V
+Centaurus 4.34 s (49 cycles), Perseus 5.02 s, Aurora Mk II 5.85 s. Too different for one guess, so the bridge learns
+them per ship (`ship-timings.json`). **Radar altitude** on the Constellation Mk V reads ~14 m while landed and drops to
+~1.3-1.6 m the moment it lifts off; a typical VTOL hover reads ~16 m.
 
 **Quantum travel** (Galaxy, earlier recording, 15:45:27-15:48:19): ESP and G-safe both go off, the speed FREEZES
 (575.39 m/s for 3 minutes), the G meter reads exactly 0, hydrogen keeps draining, and thr goes MAJOR_ON. On exit

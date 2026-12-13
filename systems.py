@@ -13,7 +13,8 @@ Seen in the 2026-12-02 recording (LIVE 4.10):
 - hydrogen_fuel reads low for a moment while a ship powers up, so low fuel only counts after 3 s of flight-ready.
 - Quantum travel: see telemetry.py (ESP + G-safe off, G exactly 0, speed frozen). Seen once, on a Galaxy. The
   qdrv warning only shows the drive is armed (NOMINAL in nav mode) and quantum_fuel always reads 0.
-NEVER SEEN TO CHANGE, so wired from the schema and untested: ifcs_coupled (decoupled), the cool and pwr warnings.
+ifcs_coupled (decoupled) follows the pilot's toggle (Constellation Mk V, 2026-12-13). NEVER SEEN TO CHANGE, so
+wired from the schema and untested: the cool and pwr warnings.
 Doors and the ramp are NOT in the LIVE feed (doors.open_state is always UNSPECIFIED), so they cannot be felt.
 """
 import collections
@@ -148,7 +149,7 @@ class Systems:
         self.gear = S.gear
         self._strut(now)
 
-        # decoupled (untested): two clicks going decoupled, one coming back; flight.py loosens the spring
+        # decoupled: two clicks going decoupled, one coming back; flight.py loosens the spring
         if S.coupled != self.coupled:
             log("DECOUPLED: looser stick" if not S.coupled else "coupled")
             for k in range(1 if S.coupled else 2):

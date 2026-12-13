@@ -27,7 +27,17 @@ The stick stays limp until your ship powers up. Then:
 - **Your own missile**: a jolt as it leaves the rail.
 - **Countermeasures**: flare pops and chaff thumps.
 - **Crashes**: a knock on impact, and a tumble when you're destroyed.
-- **Landing**: a touchdown thump (harder the faster you were sinking), and the landing gear's whirr and clunk.
+- **Landing**: a touchdown impact that gets harder *and longer* the faster you were sinking, a rebound, a second
+  hit when the struts bottom out on a slam, and a shudder after a hard landing.
+- **Landing gear**: the doors' "duh-dum", a strut buzz that builds until the gear locks, and a thump at the lock
+  (heavier going down than up). Each ship's gear travel time is measured on its first full cycle and kept in
+  `ship-timings.json`, so the build-up peaks right at the lock on a 1.7 s Prowler and a 5.9 s Aurora Mk II alike.
+- **VTOL**: the nacelles swinging under load (a smooth push that swells and eases off: back on deploy, forward on
+  retract), a low groan while they move and a soft settle. In VTOL mode, a thrum near the ground and an airflow
+  buffet when flying fast.
+- **Ship size** (optional, `size-scale`): big ships rumble less and lower than fighters. Thrusters, boost and buffet
+  are scaled by the ship's length from `ships.json`; a Constellation Mk V gets about half a Gladius's rumble, at a
+  lower frequency. Off by default.
 - **Ship systems**: rough running with damaged thrusters, low-fuel coughs, and stutters as boost runs dry.
 - **Quantum travel**: a shove on entry, a drone during the jump, and a lurch on exit.
 
@@ -131,6 +141,13 @@ npm run dist
 
 The MOZA unit conventions were confirmed against
 [torobucks/ACE8FFBMozaDirect](https://github.com/torobucks/ACE8FFBMozaDirect) (MIT).
+
+The touchdown, landing gear and VTOL effects and the ship-size scaling were contributed by
+[pinadesign](https://github.com/pinadesignjp), ported from its
+[starcitizen-moza-ffb](https://github.com/pinadesignjp/starcitizen-moza-ffb) and tuned on an AB6.
+
+Ship lengths in `ships.json` come from the [Star Citizen Wiki API](https://api.star-citizen.wiki) (via the ilus.app
+ship catalog).
 
 ## License
 

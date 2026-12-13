@@ -14,7 +14,8 @@
 // - hydrogen_fuel reads low for a moment while a ship powers up, so low fuel only counts after 3 s of flight-ready.
 // - Quantum travel: see telemetry.cjs (ESP + G-safe off, G exactly 0, speed frozen). Seen once, on a Galaxy. The
 //   qdrv warning only shows the drive is armed (NOMINAL in nav mode) and quantum_fuel always reads 0.
-// NEVER SEEN TO CHANGE, so wired from the schema and untested: ifcs_coupled (decoupled), the cool and pwr warnings.
+// ifcs_coupled (decoupled) follows the pilot's toggle (Constellation Mk V, 2026-12-13). NEVER SEEN TO CHANGE, so
+// wired from the schema and untested: the cool and pwr warnings.
 // Doors and the ramp are NOT in the LIVE feed (doors.open_state is always UNSPECIFIED), so they cannot be felt.
 const fs = require("fs");
 const path = require("path");
@@ -175,7 +176,7 @@ class Systems {
     this.gear = S.gear;
     this._strut(now);
 
-    // decoupled (untested): two clicks going decoupled, one coming back; flight.cjs loosens the spring
+    // decoupled: two clicks going decoupled, one coming back; flight.cjs loosens the spring
     if (S.coupled !== this.coupled) {
       log(!S.coupled ? "DECOUPLED: looser stick" : "coupled");
       for (let k = 0; k < (S.coupled ? 1 : 2); k++) out.queue.push([now + k * 0.1, args.landing * 0.4, 45, "x", k ? 1 : -1]);
