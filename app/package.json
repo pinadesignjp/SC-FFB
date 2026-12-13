@@ -43,6 +43,10 @@
         "to": "weapons.json"
       },
       {
+        "from": "../ships.json",
+        "to": "ships.json"
+      },
+      {
         "from": "../LICENSE",
         "to": "LICENSE"
       }

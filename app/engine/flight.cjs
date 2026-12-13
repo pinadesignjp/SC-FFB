@@ -15,6 +15,7 @@
 const moza = require("./moza.cjs");
 const { clamp, log, Deque } = require("./common.cjs");
 const { S, inQt } = require("./telemetry.cjs");
+const { ShipSize } = require("./shipsize.cjs");
 const { round, fixed, pct, pyMax, pyMin } = require("./py.cjs");
 
 const AIR_REF_SPEED = 150; // m/s in sea-level air = full air effect (Sub 2026-12-02: 200 built too slowly to notice)
@@ -33,6 +34,7 @@ class Flight {
     this.last_thrust_band = null; this.last_turn = 0;
     this.last_pull = 0; this.push_dir = 0; this.push_now = 0.0; this.turn_s = 0.0;
     this.last_air = null;
+    this.size = new ShipSize(args.size_scale != null ? args.size_scale : 0.0); // big ships: less and slower rumble
   }
 
   /** Every tick: speed change. Smoothed over ~0.8 s: the raw 0.3 s slope swings -55..+87 m/s2 while boosting
@@ -119,6 +121,7 @@ class Flight {
   /** Every 0.25 s: springs, drag, G load, push, thrusters, boost rumble, buffet. */
   _refresh(now, fresh) {
     const args = this.args, out = this.out, fb = out.fb, fx = out.fx, ready = this.ready, accel_s = this.accel_s;
+    const [size_k, size_p] = this.size.factors(S.ship); // rumble strength / period for this ship's size
     const level = 0.7 + 0.3 * clamp(S.boost_output);
     // quantum travel: speed jumps by thousands of m/s, which would read as huge accel and G. Spring only.
     const qt = inQt(now);
@@ -191,10 +194,10 @@ class Flight {
     const floor = pyMin(...this.burn_floor);
     const over = pyMax(0.0, S.burn - floor);
     this.burn_peak = pyMax(this.burn_peak * 0.999, over, 0.00015); // slow decay, never below a sane minimum
-    const thrust = ready ? args.thrust * clamp(over / this.burn_peak) : 0.0;
+    const thrust = ready ? args.thrust * clamp(over / this.burn_peak) * size_k : 0.0;
     if (thrust >= 0.02) {
-      out.periodic("thrust_y", thrust, 28);
-      out.periodic("thrust_x", thrust * 0.6, 34, { angle: moza.ANGLE_ROLL });
+      out.periodic("thrust_y", thrust, Math.trunc(28 * size_p));
+      out.periodic("thrust_x", thrust * 0.6, Math.trunc(34 * size_p), { angle: moza.ANGLE_ROLL });
     } else if (fb && this.last_thrust_band) {
       fb.effect_op(fx.thrust_y, moza.OP_STOP);
       fb.effect_op(fx.thrust_x, moza.OP_STOP);
@@ -220,10 +223,10 @@ class Flight {
 
     // boost rumble
     if (boosting) {
-      out.periodic("boost", args.boost_rumble * level, 40);
+      out.periodic("boost", args.boost_rumble * level * size_k, Math.trunc(40 * size_p));
       if (!out.on.boost) {
         out.on.boost = true;
-        log(`boost on (rumble ${pct(args.boost_rumble * level)})`);
+        log(`boost on (rumble ${pct(args.boost_rumble * level * size_k)})`);
       }
     } else {
       out.off("boost", fresh ? "" : " (telemetry quiet)");
@@ -233,9 +236,9 @@ class Flight {
     // Keeps rising to 450 m/s (Sub 2026-12-02: it capped at 250 while his Stalker does 420 in nav mode),
     // and the shake gets faster with speed (140 ms -> 45 ms) so speed is felt, not just strength.
     const fast = clamp(S.speed / 450);
-    const buf = ready && !qt ? args.buffet * clamp(S.density / 1.2) ** 0.5 * fast ** 1.3 : 0.0;
+    const buf = ready && !qt ? args.buffet * clamp(S.density / 1.2) ** 0.5 * fast ** 1.3 * size_k : 0.0;
     if (buf >= 0.03) {
-      const period = Math.trunc(140 - 95 * fast);
+      const period = Math.trunc((140 - 95 * fast) * size_p);
       out.periodic("buffet_y", buf, period);
       out.periodic("buffet_x", buf * 0.7, Math.trunc(period * 1.27), { angle: moza.ANGLE_ROLL });
       if (!out.on.buffet) {

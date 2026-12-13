@@ -17,6 +17,7 @@ import math
 
 import moza
 from common import clamp, log
+from shipsize import ShipSize
 from telemetry import S, in_qt
 
 AIR_REF_SPEED = 150   # m/s in sea-level air = full air effect (Sub 2026-12-02: 200 built too slowly to notice)
@@ -34,6 +35,7 @@ class Flight:
         self.last_thrust_band, self.last_turn = None, 0
         self.last_pull, self.push_dir, self.push_now, self.turn_s = 0, 0, 0.0, 0.0
         self.last_air = None
+        self.size = ShipSize(getattr(args, "size_scale", 0.0))   # big ships: less and slower rumble
 
     def measure(self, now):
         """Every tick: speed change. Smoothed over ~0.8 s: the raw 0.3 s slope swings -55..+87 m/s2 while boosting
@@ -108,6 +110,7 @@ class Flight:
     def _refresh(self, now, fresh):
         """Every 0.25 s: springs, drag, G load, push, thrusters, boost rumble, buffet."""
         args, out, fb, fx, ready, accel_s = self.args, self.out, self.out.fb, self.out.fx, self.ready, self.accel_s
+        size_k, size_p = self.size.factors(S.ship)       # rumble strength / period for this ship's size
         level = 0.7 + 0.3 * clamp(S.boost_output)
         # quantum travel: speed jumps by thousands of m/s, which would read as huge accel and G. Spring only.
         qt = in_qt(now)
@@ -173,10 +176,10 @@ class Flight:
         self.burn_floor.append(S.burn)
         over = max(0.0, S.burn - min(self.burn_floor))
         self.burn_peak = max(self.burn_peak * 0.999, over, 0.00015)    # slow decay, never below a sane minimum
-        thrust = args.thrust * clamp(over / self.burn_peak) if ready else 0.0
+        thrust = args.thrust * clamp(over / self.burn_peak) * size_k if ready else 0.0
         if thrust >= 0.02:
-            out.periodic("thrust_y", thrust, 28)
-            out.periodic("thrust_x", thrust * 0.6, 34, angle=moza.ANGLE_ROLL)
+            out.periodic("thrust_y", thrust, int(28 * size_p))
+            out.periodic("thrust_x", thrust * 0.6, int(34 * size_p), angle=moza.ANGLE_ROLL)
         elif fb and self.last_thrust_band:
             fb.effect_op(fx["thrust_y"], moza.OP_STOP)
             fb.effect_op(fx["thrust_x"], moza.OP_STOP)
@@ -198,10 +201,10 @@ class Flight:
 
         # boost rumble
         if boosting:
-            out.periodic("boost", args.boost_rumble * level, 40)
+            out.periodic("boost", args.boost_rumble * level * size_k, int(40 * size_p))
             if not out.on["boost"]:
                 out.on["boost"] = True
-                log(f"boost on (rumble {args.boost_rumble * level:.0%})")
+                log(f"boost on (rumble {args.boost_rumble * level * size_k:.0%})")
         else:
             out.off("boost", "" if fresh else " (telemetry quiet)")
 
@@ -209,9 +212,9 @@ class Flight:
         # Keeps rising to 450 m/s (Sub 2026-12-02: it capped at 250 while his Stalker does 420 in nav mode),
         # and the shake gets faster with speed (140 ms -> 45 ms) so speed is felt, not just strength.
         fast = clamp(S.speed / 450)
-        buf = args.buffet * clamp(S.density / 1.2) ** 0.5 * fast ** 1.3 if ready and not qt else 0.0
+        buf = args.buffet * clamp(S.density / 1.2) ** 0.5 * fast ** 1.3 * size_k if ready and not qt else 0.0
         if buf >= 0.03:
-            period = int(140 - 95 * fast)
+            period = int((140 - 95 * fast) * size_p)
             out.periodic("buffet_y", buf, period)
             out.periodic("buffet_x", buf * 0.7, int(period * 1.27), angle=moza.ANGLE_ROLL)
             if not out.on["buffet"]:

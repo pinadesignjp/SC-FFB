@@ -18,5 +18,8 @@
   "boost": 1.0, "boost-rumble": 0.6, "engine": 0.5, "hum": 0.06, "thrust": 0.35,
   "hits": 0.3, "missile": 0.4, "missile_hit": 0.9, "crash": 1.0, "launch": 0.5, "flares": 0.5,
   "guns": 0.8, "cannons": 0.5, "buffet": 0.8,
-  "landing": 0.6, "damage-rough": 0.6, "fuel": 0.6, "quantum": 0.7
+  "landing": 0.6, "damage-rough": 0.6, "fuel": 0.6, "quantum": 0.7,
+
+  "size-scale": 0.0,
+  "_size-scale": "Big ships rumble less and slower than fighters (thrusters, boost, buffet), by ship length from ships.json. 0 = off (every ship the same), 1 = full."
 }
