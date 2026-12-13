@@ -52,6 +52,8 @@ const S = {
   g_max: 0.0,           // the ship's G gauge maximum (Gladius ~19, Stalker ~15.6); 0 when not reported
   frozen: false,        // the game is repeating one frame (menus)
   gear: 0,              // 1 retracted, 2 deploying, 3 deployed, 4 retracting (0 = not reported)
+  vtol: 0,              // same states as gear, for the VTOL nacelles (0 = not reported / no VTOL)
+  radar: 0.0,           // radar altitude, m (0 = not reported)
   vsi: 0.0,             // vertical speed, m/s (- = sinking)
   coupled: true,        // IFCS coupled; false = decoupled mode
   thr: "", pwr: "", cool: "", qdrv: "",   // annunciators: thrusters, power, cooling, quantum drive
@@ -166,6 +168,8 @@ async function reader(port) {
           S.landed = bool(fs.is_landed);
           S.gear = num(fs.gear);
           S.vsi = num(ins.vertical_speed_indicator);
+          S.vtol = num(fs.vtol);
+          S.radar = num(ins.radar_altitude);
           S.coupled = bool(sub(st, "ifcs_coupled").active);
           S.thr = ann("thr"); S.pwr = ann("pwr"); S.cool = ann("cool"); S.qdrv = ann("qdrv");
           S.h2 = num(ins.hydrogen_fuel);

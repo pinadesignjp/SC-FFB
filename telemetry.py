@@ -54,6 +54,8 @@ class State:
     g_max = 0.0           # the ship's G gauge maximum (Gladius ~19, Stalker ~15.6); 0 when not reported
     frozen = False        # the game is repeating one frame (menus)
     gear = 0              # 1 retracted, 2 deploying, 3 deployed, 4 retracting (0 = not reported)
+    vtol = 0              # same states as gear, for the VTOL nacelles (0 = not reported / no VTOL)
+    radar = 0.0           # radar altitude, m (0 = not reported)
     vsi = 0.0             # vertical speed, m/s (- = sinking)
     coupled = True        # IFCS coupled; False = decoupled mode
     thr = pwr = cool = qdrv = ""   # annunciators: thrusters, power, cooling, quantum drive
@@ -129,6 +131,7 @@ def _reader(port):
                     S.shields = v.power.shield_generators
                     S.landed = v.flight.state.is_landed
                     S.gear, S.vsi = v.flight.state.gear, ins.vertical_speed_indicator
+                    S.vtol, S.radar = v.flight.state.vtol, ins.radar_altitude
                     S.coupled = v.flight.settings.ifcs_coupled.active
                     S.thr, S.pwr, S.cool, S.qdrv = (ANN.get(getattr(a, k), "") for k in ("thr", "pwr", "cool", "qdrv"))
                     S.h2, S.boost_res, S.boost_critical = ins.hydrogen_fuel, ins.boost.reserves, ins.boost.critical
