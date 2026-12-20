@@ -26,7 +26,7 @@ import statistics
 
 import moza
 from common import clamp, log
-from telemetry import S
+from telemetry import S, in_qt
 
 GEAR = {1: "retracted", 2: "deploying", 3: "deployed", 4: "retracting"}
 # TOUCHDOWN, ported from starcitizen-moza-ffb (bench-tuned on an AB6, checked against recorded landings at
@@ -297,11 +297,11 @@ class Systems:
         t = now - self.mm_t
         if not S.mm_spooled and t < 8.0:
             if now - self.mm_upd >= 0.1:
-                out.periodic("launch", args.quantum * min(0.25, 0.1 + t * 0.03), int(max(35, 80 - t * 9)), duration=300)
+                out.periodic("launch", args.mode_shift * min(0.25, 0.1 + t * 0.03), int(max(35, 80 - t * 9)), duration=300)
                 self.mm_upd = now
         else:
             log(f"{'NAV' if self.nav else 'SCM'} mode ready ({t:.1f} s)")
-            out.queue.append((now, args.quantum * 0.3, 90, "y", -1 if self.nav else 1))
+            out.queue.append((now, args.mode_shift * 0.3, 90, "y", -1 if self.nav else 1))
             self.mm_t = None
 
     def _strain(self, now, ready):
@@ -315,7 +315,7 @@ class Systems:
         a, ar = S.accel_s / 9.81, S.accel_raw / 9.81
         pull = math.sqrt(max(0, S.g * S.g - ar * ar))
         feed = max(0, pull - 10.5) / 20 + max(0, a - 11) / 25 + max(0, -a - 3.5) / 40
-        if not ready or S.g > 25 or abs(a) > 25 or abs(ar) > 25:
+        if not ready or in_qt(now) or S.g > 25 or abs(a) > 25 or abs(ar) > 25:   # in_qt: also a jump point tunnel
             d = -0.4
         else:
             d = feed if feed > 0 else 0.4 * (S.g / 10.5 - 1)

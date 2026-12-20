@@ -37,8 +37,9 @@ function loadSchema(data) {
 }
 
 /** Quantum travel, plus 2 s after it, while the speed change settles. */
+// quantum travel or a jump point transit, plus 2 s after a jump (3 s after a transit, for the exit)
 function inQt(now) {
-  return now - S.qt_t < 2.0;
+  return now - S.qt_t < 2.0 || S.transit || now - S.transit_end < 3.0;
 }
 
 const S = {
@@ -83,6 +84,10 @@ const S = {
   boost_res: 1.0,       // boost reserves, 0..1
   boost_critical: false, // reserves under 25%
   qt_t: 0.0,            // last frame that looked like quantum travel
+  transit: false,       // inside a jump point (wormhole) tunnel
+  transit_speed: 0.0,   // the speed frozen at the entry
+  transit_start: 0.0,
+  transit_end: -1e9,    // when the last transit ended
 };
 
 // auth: "" while fine; "missing" / "wrong" once the game refused the passphrase (we then stop dialing)
@@ -163,6 +168,7 @@ async function reader(port, passphrase) {
         S.missile_op = m.header != null ? num(sub(sub(m, "actor"), "state").operator_mode) === OP_MISSILE : null;
         S.shield = null; S.faces = []; S.hull = null;
         S.seated = m.vehicle != null;
+        if (S.transit && !S.seated) { S.transit = false; S.transit_end = now; }
         if (S.seated) {
           const v = sub(m.vehicle, "state");
           const flight = sub(v, "flight");
@@ -182,6 +188,19 @@ async function reader(port, passphrase) {
           } else if (!bool(sub(st, "ifcs_esp").active) && !bool(sub(st, "ifcs_g_safe").active) && num(gm.current) === 0.0
             && speed > 1 && speed === S.speed) {
             S.qt_t = now;
+          }
+          // jump point (wormhole) transit (notes in telemetry.py): a flat 203.94 G with the speed frozen at the entry
+          // value for the whole ~91 s tunnel, G bursts of 1-50 G, then the speed breaks out at the exit. A crash never
+          // holds an identical G and an identical speed for two frames in a row.
+          const gNow = num(gm.current);
+          if (S.transit) {
+            if (Math.abs(speed - S.transit_speed) > 0.5) {
+              S.transit = false; S.transit_end = now;
+              log(`jump point transit over (${(now - S.transit_start).toFixed(0)} s): out at ${speed.toFixed(0)} m/s`);
+            }
+          } else if (gNow >= 150 && gNow === S.g && speed === S.speed) {
+            S.transit = true; S.transit_speed = speed; S.transit_start = now;
+            log(`JUMP POINT TRANSIT: G meter held at ${gNow.toFixed(0)}, speed frozen at ${speed.toFixed(1)} m/s`);
           }
           S.ship = v.class_name || "";
           S.speed = speed;

@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 const moza = require("./moza.cjs");
 const { clamp, log, Deque } = require("./common.cjs");
-const { S } = require("./telemetry.cjs");
+const { S, inQt } = require("./telemetry.cjs");
 const { random, fixed, pct, pyMax, pyMin } = require("./py.cjs");
 
 const GEAR = { 1: "retracted", 2: "deploying", 3: "deployed", 4: "retracting" };
@@ -354,12 +354,12 @@ class Systems {
     const t = now - this.mm_t;
     if (!S.mm_spooled && t < 8.0) {
       if (now - this.mm_upd >= 0.1) {
-        out.periodic("launch", args.quantum * pyMin(0.25, 0.1 + t * 0.03), Math.trunc(pyMax(35, 80 - t * 9)), { duration: 300 });
+        out.periodic("launch", args.mode_shift * pyMin(0.25, 0.1 + t * 0.03), Math.trunc(pyMax(35, 80 - t * 9)), { duration: 300 });
         this.mm_upd = now;
       }
     } else {
       log(`${this.nav ? "NAV" : "SCM"} mode ready (${fixed(t, 1)} s)`);
-      out.queue.push([now, args.quantum * 0.3, 90, "y", this.nav ? -1 : 1]);
+      out.queue.push([now, args.mode_shift * 0.3, 90, "y", this.nav ? -1 : 1]);
       this.mm_t = null;
     }
   }
@@ -383,7 +383,7 @@ class Systems {
     const pull = Math.sqrt(pyMax(0, S.g * S.g - ar * ar));
     const feed = pyMax(0, pull - 10.5) / 20 + pyMax(0, a - 11) / 25 + pyMax(0, -a - 3.5) / 40;
     // over 25 G is a crash or a teleport (the G meter itself tops out at 20.6): damage.cjs knocks for it, not a G-LOC
-    const d = !ready || S.g > 25 || Math.abs(a) > 25 || Math.abs(ar) > 25 ? -0.4
+    const d = !ready || inQt(now) || S.g > 25 || Math.abs(a) > 25 || Math.abs(ar) > 25 ? -0.4
       : feed > 0 ? feed : 0.4 * (S.g / 10.5 - 1);
     if (this.out_t !== null && now - this.out_t > 4.5) { this.out_t = null; this.strain = pyMin(this.strain, 0.6); }
     if (this.out_t === null) this.strain = clamp(this.strain + dt * d);

@@ -48,8 +48,9 @@ def has(msg, name):
 
 
 def in_qt(now):
-    """Quantum travel, plus 2 s after it, while the speed change settles."""
-    return now - S.qt_t < 2.0
+    """Quantum travel or a jump point transit, plus 2 s after a jump (3 s after a transit, for the exit) while the
+    speed change settles."""
+    return now - S.qt_t < 2.0 or S.transit or now - S.transit_end < 3.0
 
 
 class State:
@@ -94,6 +95,10 @@ class State:
     boost_res = 1.0       # boost reserves, 0..1
     boost_critical = False   # reserves under 25%
     qt_t = 0.0            # last frame that looked like quantum travel
+    transit = False       # inside a jump point (wormhole) tunnel
+    transit_speed = 0.0   # the speed frozen at the entry
+    transit_start = 0.0
+    transit_end = -1e9    # when the last transit ended
 
 
 S = State()
@@ -145,6 +150,8 @@ def _reader(port, passphrase):
                 S.missile_op = (has(m, "actor") and m.actor.state.operator_mode == OP_MISSILE) if has(m, "header") else None
                 S.shield, S.faces, S.hull = None, (), None
                 S.seated = m.HasField("vehicle")
+                if S.transit and not S.seated:
+                    S.transit, S.transit_end = False, now
                 if S.seated:
                     v = m.vehicle.state
                     ins = v.flight.instruments
@@ -160,6 +167,20 @@ def _reader(port, passphrase):
                     elif (not st.ifcs_esp.active and not st.ifcs_g_safe.active and ins.g_meter.current == 0.0
                             and ins.speed > 1 and ins.speed == S.speed):
                         S.qt_t = now
+                    # jump point (wormhole) transit, 5.0 LIVE 2026-12-20 (Stanton <-> Pyro both ways; 4.10 Nyx 12-15
+                    # alike): the G meter jumps to a flat 203.94 for 5-7 s and the speed freezes at the entry value for
+                    # the whole ~91 s tunnel; then G bursts of 1-50 G until the exit, where the speed breaks out (330 ->
+                    # 1225 m/s) and bleeds off at 40-50 G in ~2 s. quantum_travel.state stays IDLE. Felt as 13 full-
+                    # strength impact knocks in 7 s (63 over two tunnels), G-strain heartbeats and a push at the exit.
+                    # A crash never holds an identical G and an identical speed for two frames in a row.
+                    g_now, spd = ins.g_meter.current, ins.speed
+                    if S.transit:
+                        if abs(spd - S.transit_speed) > 0.5:
+                            S.transit, S.transit_end = False, now
+                            log(f"jump point transit over ({now - S.transit_start:.0f} s): out at {spd:.0f} m/s")
+                    elif g_now >= 150 and g_now == S.g and spd == S.speed:
+                        S.transit, S.transit_speed, S.transit_start = True, spd, now
+                        log(f"JUMP POINT TRANSIT: G meter held at {g_now:.0f}, speed frozen at {spd:.1f} m/s")
                     S.ship, S.speed = v.class_name, ins.speed
                     S.boost, S.boost_output = ins.boost.engaged, ins.boost.output
                     # 5.0's G reading has one-frame spikes; a real crash stays high for frames: on 5.0 an impact

@@ -82,6 +82,7 @@ for name, default, help_ in [
         ("guns", 0.8, "gun buzz"), ("cannons", 0.5, "cannon kick"), ("buffet", 0.8, "atmosphere buffet"),
         ("landing", 0.6, "touchdown, gear, decoupled"), ("damage-rough", 0.6, "rough running when damaged / hot"),
         ("fuel", 0.6, "low fuel + boost running dry"), ("quantum", 0.7, "quantum travel"),
+        ("mode-shift", 0.7, "NAV <-> SCM switch: spool hum and settle (5.0)"),
         ("g-strain", 0.8, "heartbeat under sustained high G"),
         ("vtol", 0.6, "VTOL swing, groan and settle; VTOL-mode stress (ground effect, airflow)"),
         ("size-scale", 0.0, "big ships rumble less and slower (thrusters, boost, buffet; ships.json); 0 = off"),
@@ -205,7 +206,7 @@ def main():
                                              ["spring", "aero", "aero-damp", "g-load", "travel", "boost", "boost-rumble",
                                               "engine", "hum", "thrust", "hits", "missile", "crash", "missile_hit", "launch",
                                               "flares", "guns", "cannons", "buffet", "landing", "damage-rough", "fuel",
-                                              "quantum", "g-strain", "vtol", "size-scale", "master"]) +
+                                              "quantum", "mode-shift", "g-strain", "vtol", "size-scale", "master"]) +
         (" (DRY RUN)" if args.dry else ""))
 
     out = Out(fb, fx)
