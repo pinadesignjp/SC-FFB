@@ -93,13 +93,16 @@ class Damage:
                 self.pending = None
 
     def _damage5(self, now, live):
-        """5.0: a jolt for each drop in shield or hull (summed, at most one every 70 ms); hull hits heavier."""
+        """5.0: a jolt for each drop in shield or hull (summed, at most one every 70 ms); hull hits heavier.
+        The ship also drops its own shields: entering NAV, or powered down. That is no hit (notes in damage.cjs)."""
         args, out = self.args, self.out
         cur = (S.shield, S.hull, S.faces) if live else None
         last, self.last5, self.dmg_now = self.last5, cur, False
         if not cur or not last:
             return
         ds = last[0] - cur[0] if cur[0] is not None and last[0] is not None else 0
+        if S.nav or not (S.powerplants and S.engines):
+            ds = self.acc_s = 0.0           # shields going down by themselves; hull damage still counts
         dh = last[1] - cur[1] if cur[1] is not None and last[1] is not None else 0
         if ds > 0.0005:
             self.acc_s += ds

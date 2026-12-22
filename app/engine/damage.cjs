@@ -101,7 +101,10 @@ class Damage {
   }
 
   /** 5.0: a jolt for each drop in shield or hull (summed between jolts, at most one every 70 ms). Hull hits are
-   *  heavier and longer: damage got through. The face that lost the most decides the side. */
+   *  heavier and longer: damage got through. The face that lost the most decides the side.
+   *  The ship also drops its own shields: entering NAV drains them to ~0, and so does powering down. Read as hits, that
+   *  drain was a burst of jolts on 22 of 22 switches to NAV (log 2026-12-22) and after landing. So shield drops
+   *  don't count in NAV or without power; hull drops always do. */
   _damage5(now, live) {
     const args = this.args, out = this.out;
     const cur = live ? { shield: S.shield, hull: S.hull, faces: S.faces } : null;
@@ -109,7 +112,8 @@ class Damage {
     this.last5 = cur;
     this.dmg_now = false;
     if (!cur || !last) return;
-    const ds = cur.shield !== null && last.shield !== null ? last.shield - cur.shield : 0;
+    let ds = cur.shield !== null && last.shield !== null ? last.shield - cur.shield : 0;
+    if (S.nav || !(S.powerplants && S.engines)) { ds = 0; this.acc_s = 0.0; } // shields going down by themselves
     const dh = cur.hull !== null && last.hull !== null ? last.hull - cur.hull : 0;
     if (ds > 0.0005) this.acc_s += ds;
     if (dh > 0.00005) this.acc_h += dh;

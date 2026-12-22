@@ -116,7 +116,8 @@ docs at `developers.robertsspaceindustries.com/sc/sdk/5.0.0/telemetry/`). On 5.0
   everything the bridge reads, same names and shapes as 4.10 (gun names are still `<class>_<entity id>`, so
   weapons.json still matches). `force_feedback` was **never sent** (0 of 1,160 frames, flying, boosting, firing):
   the game gives no stick forces of its own, same as 4.10. `master_mode` flips SCM/NAVIGATION; in NAV the shield
-  level drains to ~0 and `quantum_travel.state` goes OFF -> IDLE with `spool_ratio` rising. `vehicle.state.health`
+  level drains to ~0 (the ship's own doing, not damage: `damage` ignores shield drops in NAV and while powered down)
+  and `quantum_travel.state` goes OFF -> IDLE with `spool_ratio` rising. `vehicle.state.health`
   read 1.0 throughout. `radar_altitude` reads 3.4e38 (FLT_MAX) with no ground below. Gear reports all four states.
 - **`g_meter.max` changed meaning.** On 4.10 it is a steady per-ship gauge top (C2 7.1 even through its 1,143 G
   crash; Gladius 19-20; Galaxy 6.0). On 5.0 it is the **peak G since the last reset** (the proto says so): 9.2 ->
